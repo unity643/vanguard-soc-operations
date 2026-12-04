@@ -1,0 +1,7 @@
+wazuh-docker/
+*.iso
+*.ova
+*.vdi
+*.vmdk
+*.pcap
+.env
