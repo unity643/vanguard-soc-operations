@@ -1,0 +1,1 @@
+alert tcp 10.20.1.0/24 any -> 10.20.2.0/24 8080 (msg:"VANGUARD-IDS HTTP Directory Traversal Exploit Attempt"; flow:established,to_server; content:"../"; sid:9000001; rev:1;)

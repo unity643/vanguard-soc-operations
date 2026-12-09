@@ -1,0 +1,8 @@
+<group name="local,suricata,ids,">
+  <rule id="100101" level="11">
+    <if_sid>86601</if_sid>
+    <match>VANGUARD-IDS</match>
+    <description>Inline Suricata NIDS High-Confidence Web Exploit / Intrusion</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+</group>
