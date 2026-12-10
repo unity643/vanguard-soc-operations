@@ -48,3 +48,20 @@ In **Phase 1 (Passive IDS Mode)**, custom Suricata signature **`SID 9000001`** d
 ### D. Jira Cloud Incident Ticket (`KAN-5`) — Automated Triage & Analyst Decision
 ![Jira Ticket Top](../assets/screenshots/11b-case4-jira-ticket-top.png)
 ![Jira Ticket Comment](../assets/screenshots/11c-case4-jira-ticket-comment.png)
+
+---
+
+## 4. Phase 2: Inline `NFQUEUE` IPS Upgrade & Real-Time Exploit Prevention
+
+### IPS Enforcement Engineering (`suricata-gw-01`)
+1. **Signature Action Escalation:** Modified `SID 9000001` in `/var/lib/suricata/rules/suricata.rules` from passive `alert` to active inline **`drop`**.
+2. **Kernel `NFQUEUE` Interception:** Inserted `sudo iptables -I FORWARD -j NFQUEUE --queue-num 0` so all traffic traversing `10.20.1.0/24` <-> `10.20.2.0/24` passes through user-space Queue `0` before forwarding.
+3. **Inline Daemon Activation:** Launched `suricata -c /etc/suricata/suricata.yaml -q 0 -D`, binding `RX-NFQ#0` directly to kernel Queue `0`.
+
+### Phase 2 Verification Evidence (Inline IPS Drop)
+
+#### A. Kali Exploit Dropped Mid-Flight (`GET /../../../../etc/passwd` Hung After TCP Handshake)
+![Suricata IPS Blocked Request](../assets/screenshots/12a-case4-suricata-ips-blocked.png)
+
+#### B. Suricata `eve.json` Inline IPS Verdict (`SID 9000001` — `"action": "blocked"`)
+![Suricata IPS Blocked JSON](../assets/screenshots/12b-case4-suricata-eve-blocked.png)
