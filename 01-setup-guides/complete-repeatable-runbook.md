@@ -89,3 +89,74 @@
 ```bash
 sudo nohup tailscaled >/dev/null 2>&1 & sleep 2 && sudo tailscale up && cd /workspaces/vanguard-soc-operations && ./start-soc.sh
 ```
+
+---
+
+## Phase 7: Case 04 Repeatable Runbook — Suricata IDS-to-IPS (`NFQUEUE` Inline Prevention)
+
+### 1. Start Target Web Application (`ubuntu-ssh-01` — `10.20.2.20`)
+* Clear any previous host containment rules and launch an HTTP server on TCP port `8080`:
+  ```bash
+  sudo iptables -F INPUT
+  nohup python3 -m http.server 8080 >/dev/null 2>&1 &
+  ss -tlnp | grep 8080
+  ```
+
+### 2. Configure Custom Suricata Signature & VirtualBox Tuning (`suricata-gw-01`)
+1. **Point Suricata packet capture (`af-packet`) to `enp0s8` and disable VirtualBox NIC checksum drops:**
+   ```bash
+   sudo sed -i 's/interface: eth0/interface: enp0s8/' /etc/suricata/suricata.yaml
+   sudo sed -i 's/checksum-checks: auto/checksum-checks: no/' /etc/suricata/suricata.yaml
+   ```
+2. **Add Custom Directory Traversal Signature (`SID 9000001`) directly to `/var/lib/suricata/rules/suricata.rules`:**
+   ```bash
+   echo 'alert tcp 10.20.1.0/24 any -> 10.20.2.0/24 8080 (msg:"VANGUARD-IDS HTTP Directory Traversal Exploit Attempt"; flow:established,to_server; content:"../"; sid:9000001; rev:1;)' | sudo tee -a /var/lib/suricata/rules/suricata.rules
+   sudo systemctl restart suricata
+   ```
+
+### 3. Configure Custom Wazuh Correlation Rule (`Rule 100101` — Cloud Codespace)
+* Escalate any `VANGUARD-IDS` Suricata alert to **Severity Level 11** (`MITRE T1190`):
+  ```bash
+  docker exec single-node-wazuh.manager-1 bash -c 'printf "<group name=\"local,suricata,ids,\">\n  <rule id=\"100101\" level=\"11\">\n    <if_sid>86601</if_sid>\n    <match>VANGUARD-IDS</match>\n    <description>Inline Suricata NIDS High-Confidence Web Exploit / Intrusion</description>\n    <mitre><id>T1190</id></mitre>\n  </rule>\n</group>\n" > /var/ossec/etc/rules/local_rules.xml'
+  docker restart single-node-wazuh.manager-1
+  ```
+
+### 4. Execute Phase 1 (Passive IDS Mode) & Trigger Python SOAR + Jira (`KAN-5`)
+1. **Fire unnormalized HTTP path-traversal payload from `Kali-RedTeam` (`10.20.1.10`):**
+   ```bash
+   IP="10.20.2.20" && P="8080" && PAY="../../../../etc/passwd" && curl -v --path-as-is "http://\$IP:P/PAY"
+   ```
+2. **Verify passive IDS detection (`"action": "allowed"`) on `suricata-gw-01`:**
+   ```bash
+   sudo grep "VANGUARD-IDS" /var/log/suricata/eve.json | tail -n 2
+   ```
+3. **Run Human-in-the-Loop Python SOAR (`Codespace`) and approve containment (`1`):**
+   ```bash
+   python3 03-python-soar-automation/alert_enricher.py
+   ```
+
+### 5. Escalate to Phase 2 (`NFQUEUE` Inline IPS Prevention — `suricata-gw-01`)
+1. **Change `SID 9000001` from `alert` to `drop`:**
+   ```bash
+   sudo sed -i '/9000001/s/alert/drop/' /var/lib/suricata/rules/suricata.rules
+   ```
+2. **Hook kernel `FORWARD` traffic into `NFQUEUE` Queue `0` and start Suricata IPS daemon (`-q 0 -D`):**
+   ```bash
+   sudo iptables -I FORWARD -j NFQUEUE --queue-num 0
+   sudo systemctl stop suricata
+   sudo killall -9 suricata 2>/dev/null; sudo rm -f /var/run/suricata.pid
+   sudo suricata -c /etc/suricata/suricata.yaml -q 0 -D
+   ```
+3. **Verify Inline IPS Mid-Flight Drop from `Kali-RedTeam` & `eve.json`:**
+   * Re-run `curl -v --path-as-is "http://$IP:$P/$PAY"` from Kali -> connection hangs after TCP handshake (`Request completely sent off`) as `suricata-gw-01` drops the malicious packet mid-flight.
+   * Verify `"action": "blocked"` in `/var/log/suricata/eve.json`:
+     ```bash
+     sudo grep "9000001" /var/log/suricata/eve.json | tail -n 1
+     ```
+
+### 6. Post-Test Cleanup (Restore Normal Routing & Passive IDS — `suricata-gw-01`)
+```bash
+sudo iptables -D FORWARD -j NFQUEUE --queue-num 0
+sudo killall -9 suricata 2>/dev/null; sudo rm -f /var/run/suricata.pid
+sudo systemctl start suricata
+```
