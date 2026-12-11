@@ -160,3 +160,63 @@ sudo iptables -D FORWARD -j NFQUEUE --queue-num 0
 sudo killall -9 suricata 2>/dev/null; sudo rm -f /var/run/suricata.pid
 sudo systemctl start suricata
 ```
+
+---
+
+## Phase 8: Case 03 Repeatable Runbook — Zeek Network Security Monitoring (NSM) & DNS/HTTP Threat Hunting
+
+### 1. Enable Structured JSON Output in Zeek (`suricata-gw-01`)
+1. **Load Zeek's built-in JSON logging policy and redeploy the sensor:**
+   ```bash
+   echo '@load policy/tuning/json-logs.zeek' | sudo tee -a /opt/zeek/share/zeek/site/local.zeek
+   sudo /opt/zeek/bin/zeekctl check
+   sudo /opt/zeek/bin/zeekctl deploy
+   ```
+2. **Verify JSON serialization in `/opt/zeek/logs/current/conn.log`:**
+   ```bash
+   sudo tail -n 2 /opt/zeek/logs/current/conn.log
+   ```
+
+### 2. Stream 5 Zeek Protocol Logs into Wazuh Agent (`suricata-gw-01`)
+1. **Configure `<localfile>` JSON collectors in `/var/ossec/etc/ossec.conf` for `conn.log`, `dns.log`, `http.log`, `ssl.log`, and `weird.log`:**
+   ```xml
+   <localfile><log_format>json</log_format><location>/opt/zeek/logs/current/conn.log</location></localfile>
+   <localfile><log_format>json</log_format><location>/opt/zeek/logs/current/dns.log</location></localfile>
+   <localfile><log_format>json</log_format><location>/opt/zeek/logs/current/http.log</location></localfile>
+   <localfile><log_format>json</log_format><location>/opt/zeek/logs/current/ssl.log</location></localfile>
+   <localfile><log_format>json</log_format><location>/opt/zeek/logs/current/weird.log</location></localfile>
+   ```
+2. **Restart Wazuh agent and verify active status:**
+   ```bash
+   sudo systemctl restart wazuh-agent
+   sudo systemctl status wazuh-agent --no-pager | head -n 5
+   ```
+
+### 3. Deploy Custom Wazuh Zeek Correlation Rules (`Rules 100200–100203` — Cloud Codespace)
+1. **Append custom Zeek detection rules (`T1595.002` Scanner User-Agent, `T1071.004` DNS Tunneling, `T1205` Weird Protocol Anomalies) to `02-detection-rules/wazuh-custom-rules/local_rules.xml`, copy into `single-node-wazuh.manager-1`, and restart:**
+   ```bash
+   docker cp 02-detection-rules/wazuh-custom-rules/local_rules.xml single-node-wazuh.manager-1:/var/ossec/etc/rules/local_rules.xml
+   docker restart single-node-wazuh.manager-1
+   ```
+
+### 4. Execute Red-Team NSM Simulations (`Kali-RedTeam` -> `10.20.2.20`)
+1. **Ensure target HTTP server (`ubuntu-ssh-01`) and gateway routing (`suricata-gw-01`) are active:**
+   * On `ubuntu-ssh-01`: `sudo iptables -F INPUT && sudo ip route replace 10.20.1.0/24 via 10.20.2.254 && nohup python3 -m http.server 8080 >/dev/null 2>&1 &`
+   * On `suricata-gw-01`: `sudo sysctl -w net.ipv4.ip_forward=1 && sudo iptables -F FORWARD`
+2. **Trigger Scanner (`Rule 100201`), DNS Tunneling (`Rule 100202`), and Malformed HTTP (`Rule 100203`) from `Kali-RedTeam` (`10.20.1.10`):**
+   ```bash
+   sudo ip route replace 10.20.2.0/24 via 10.20.1.254
+   curl -I -A "Nikto/2.1.6" "http://10.20.2"
+   dig @10.20.2.20 a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5.vanguard.local +tries=1 +time=1
+   printf "GET / HTTP\(/1.1\r\nHost:\) 10.20.2.20\(\r\nBad Header Without Colon\r\n\r\\)n" | nc -w 2 10.20.2.20 8080
+   ```
+
+### 5. Verify Wazuh Alerts & Trigger Human-in-the-Loop Python SOAR + Jira (`KAN-6`)
+1. **Confirm custom Zeek alerts (`100201`–`100203`) in Wazuh `alerts.json` (`Codespace`):**
+   ```bash
+   docker exec single-node-wazuh.manager-1 grep -E '"id":"10020[1-3]"' /var/ossec/logs/alerts/alerts.json | tail -n 5
+   ```
+2. **Execute Python SOAR enrichment (`03-python-soar-automation/alert_enricher.py`) and approve containment (`1`):**
+   ```bash
+   python3 03-python-soar-automation/alert_enricher.py
+   ```
