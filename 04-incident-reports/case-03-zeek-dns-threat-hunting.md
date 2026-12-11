@@ -60,8 +60,8 @@ During simulated adversary activity from `Kali-RedTeam` (`10.20.1.10`) targeting
 ![Kali Zeek Simulations](../assets/screenshots/14a-case3-kali-zeek-dns-http-attacks.png)
 
 ### D. Wazuh Alert Triage & Human-in-the-Loop Python SOAR Execution
-![Wazuh Alerts and SOAR](../assets/screenshots/14b-case3-wazuh-alerts-and-soar-jira.png)
+![Wazuh Alerts and SOAR](../assets/screenshots/14b-case3-jira-ticket.png)
 
 ### E. Jira Cloud Incident Ticket (`KAN-6`) — Automated Enrichment & Analyst Containment Decision
-![Jira Ticket Top](../assets/screenshots/14c-case3-jira-ticket-top.png)
+![Jira Ticket Top](../assets/screenshots/14c-case3-jira-ticket.png)
 ![Jira Ticket Decision](../assets/screenshots/14d-case3-jira-ticket-decision.png)
