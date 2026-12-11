@@ -6,3 +6,33 @@
     <mitre><id>T1190</id></mitre>
   </rule>
 </group>
+
+<group name="local,zeek,nsm,">
+  <rule id="100200" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="id.orig_h">\.</field>
+    <description>Zeek Network Telemetry Event</description>
+  </rule>
+
+  <rule id="100201" level="10">
+    <if_sid>100200</if_sid>
+    <field name="user_agent" type="pcre2">(?i)(nmap|nikto|sqlmap|gobuster|dirb|wfuzz|masscan)</field>
+    <description>Zeek HTTP: Automated Vulnerability Scanner Detected ($(user_agent))</description>
+    <mitre><id>T1595.002</id></mitre>
+  </rule>
+
+  <rule id="100202" level="10">
+    <if_sid>100200</if_sid>
+    <field name="query" type="pcre2">^[a-zA-Z0-9\-]{45,}\.</field>
+    <description>Zeek DNS: Anomalously Long Subdomain Query (Possible DNS Tunneling): $(query)</description>
+    <mitre><id>T1071.004</id></mitre>
+  </rule>
+
+  <rule id="100203" level="8">
+    <if_sid>100200</if_sid>
+    <field name="notice">false</field>
+    <field name="name">\S+</field>
+    <description>Zeek Weird Anomaly Detected: $(name) from $(id.orig_h)</description>
+    <mitre><id>T1205</id></mitre>
+  </rule>
+</group>

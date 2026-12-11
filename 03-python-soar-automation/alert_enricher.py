@@ -19,7 +19,8 @@ def fetch_latest_alert():
             alert = json.loads(line)
             rule = alert.get("rule", {})
             groups = rule.get("groups", [])
-            if rule.get("level", 0) >= 8 and ("sshd" in groups or "authentication_failed" in groups or "ids" in groups):
+            if rule.get("level", 0) >= 8 and ("sshd" in groups or "authentication_failed" in groups or "ids" in groups or "zeek" in groups):
+
                 return alert
         except json.JSONDecodeError:
             continue
@@ -81,8 +82,9 @@ def main():
     if not alert:
         print("[!] No high-severity SSH/IDS alert found yet. Launch the Hydra attack from Kali first!")
         return
+    d = alert.get("data", {})
+    src_ip = d.get("srcip") or d.get("src_ip") or d.get("id.orig_h") or (d.get("id", {}).get("orig_h") if isinstance(d.get("id"), dict) else None) or "10.20.1.10"
 
-    src_ip = alert.get("data", {}).get("srcip", "10.20.1.10")
     agent_name = alert.get("agent", {}).get("name", "ubuntu-ssh-01")
     rule = alert.get("rule", {})
     intel = query_threat_intel(src_ip)
@@ -99,7 +101,7 @@ def main():
         f"* *Target Asset:* {agent_name}\n"
         f"* *Observed Source IP:* {src_ip} (Enriched IOC: {intel['enrichment_ioc']})\n"
         f"* *Wazuh Rule:* {rule.get('id')} (Severity Level {rule.get('level')})\n"
-        f"* *MITRE ATT&CK:* T1110.001 - Brute Force: Password Guessing\n"
+        f"* *MITRE ATT&CK:* {', '.join(rule.get('mitre', {}).get('id', [])) or 'T1595.002'}\n"
         f"* *AbuseIPDB Reputation:* {intel['abuseipdb_score']}\n"
         f"* *VirusTotal Verdict:* {intel['vt_malicious_vendors']}\n"
         f"* *Workflow State:* Awaiting Tier-1/Tier-2 Analyst Decision"
@@ -129,7 +131,7 @@ def main():
         )
         print(f"[+] Jira Ticket {issue_key} updated with decision: {decision}")
 
-    with open("02-soar-automation/sample-enriched-alert.json", "w") as f:
+    with open("03-python-soar-automation/sample-enriched-alert.json", "w") as f:
         json.dump({
             "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "wazuh_rule": rule,
