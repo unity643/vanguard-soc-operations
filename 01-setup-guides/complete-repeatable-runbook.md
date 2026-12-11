@@ -10,10 +10,18 @@
 1. **Configure OpenSearch Kernel Memory & Deploy Wazuh v4.9.2:**
    ```bash
    sudo sysctl -w vm.max_map_count=262144
-   git clone https://github.com -b v4.9.2
-   cd wazuh-docker/single-node
-   docker compose -f generate-indexer-certs.yml run --rm generator
-   docker compose up -d
+
+# 2. Clone the official Wazuh Docker repository
+git clone -b v4.9.2 https://github.com/wazuh/wazuh-docker.git
+
+# 3. Enter the single-node deployment directory
+cd wazuh-docker/single-node
+
+# 4. Generate indexer certificates
+docker compose -f generate-indexer-certs.yml run --rm generator
+
+# 5. Start Wazuh
+docker compose up -d
    ```
 2. **Prevent 12 GB Offline CVE Feed Disk Exhaustion (Verified Permanent Lock):**
    ```bash
